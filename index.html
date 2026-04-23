@@ -1,0 +1,700 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>HR Workflow Designer – Tredence</title>
+<script src="https://unpkg.com/react@18/umd/react.development.js"></script>
+<script src="https://unpkg.com/react-dom@18/umd/react-dom.development.js"></script>
+<script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+  :root {
+    --bg: #0f1117;
+    --bg2: #171923;
+    --bg3: #1e2130;
+    --border: rgba(255,255,255,0.08);
+    --border2: rgba(255,255,255,0.14);
+    --text: #e8eaf0;
+    --text2: #8a909e;
+    --text3: #5a6070;
+    --accent: #6c63ff;
+    --accent2: #8b83ff;
+    --green: #3ecf8e;
+    --amber: #f59e0b;
+    --red: #ef4444;
+    --blue: #3b9eff;
+    --pink: #ec4899;
+    --radius: 8px;
+    --radius-lg: 12px;
+  }
+  body { background: var(--bg); color: var(--text); font-family: 'Segoe UI', system-ui, sans-serif; height: 100vh; overflow: hidden; }
+  button { cursor: pointer; border: none; background: none; color: inherit; font-family: inherit; }
+  input, select, textarea { font-family: inherit; }
+  ::-webkit-scrollbar { width: 4px; } ::-webkit-scrollbar-track { background: transparent; } ::-webkit-scrollbar-thumb { background: var(--border2); border-radius: 2px; }
+
+  /* Layout */
+  #app { 
+  display: flex; 
+  height: 100vh; 
+  width: 100vw; 
+  }  
+  .sidebar { width: 220px; min-width: 220px; background: var(--bg2); border-right: 1px solid var(--border); display: flex; flex-direction: column; overflow: hidden; }
+  .sidebar-header { padding: 16px; border-bottom: 1px solid var(--border); }
+  .sidebar-logo { font-size: 13px; font-weight: 700; letter-spacing: 0.05em; color: var(--accent2); text-transform: uppercase; }
+  .sidebar-subtitle { font-size: 11px; color: var(--text3); margin-top: 2px; }
+  .sidebar-section { padding: 12px 16px 4px; font-size: 10px; font-weight: 600; letter-spacing: 0.1em; color: var(--text3); text-transform: uppercase; }
+  .node-palette { padding: 8px; display: flex; flex-direction: column; gap: 4px; flex: 1; overflow-y: auto; }
+  .palette-item { display: flex; align-items: center; gap: 10px; padding: 9px 10px; border-radius: var(--radius); border: 1px solid var(--border); background: var(--bg3); cursor: grab; user-select: none; transition: all 0.15s; font-size: 13px; }
+  .palette-item:hover { border-color: var(--border2); background: rgba(108,99,255,0.08); transform: translateX(2px); }
+  .palette-item:active { cursor: grabbing; }
+  .palette-dot { width: 10px; height: 10px; border-radius: 50%; flex-shrink: 0; }
+  .palette-label { font-size: 12px; color: var(--text); }
+  .palette-desc { font-size: 10px; color: var(--text3); }
+
+  /* Canvas Area */
+  .canvas-area { flex: 1; display: flex; flex-direction: column; overflow: hidden; position: relative; min-width: 0; }
+  .toolbar { height: 48px; min-height: 48px; background: var(--bg2); border-bottom: 1px solid var(--border); display: flex; align-items: center; padding: 0 16px; gap: 8px; }
+  .toolbar-title { font-size: 13px; font-weight: 500; color: var(--text); flex: 1; }
+  .toolbar-btn { padding: 6px 14px; border-radius: var(--radius); font-size: 12px; font-weight: 500; border: 1px solid var(--border2); color: var(--text2); background: var(--bg3); transition: all 0.15s; display: flex; align-items: center; gap: 6px; }
+  .toolbar-btn:hover { background: var(--bg); color: var(--text); border-color: var(--border2); }
+  .toolbar-btn.primary { background: var(--accent); color: #fff; border-color: transparent; }
+  .toolbar-btn.primary:hover { background: var(--accent2); }
+  .toolbar-btn.danger { color: var(--red); border-color: rgba(239,68,68,0.3); }
+  .toolbar-btn.danger:hover { background: rgba(239,68,68,0.1); }
+
+  .canvas-wrapper { flex: 1; position: relative; overflow: auto; width: 100%; }
+  svg.canvas-svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+  .canvas-grid { position: absolute; inset: 0; background-image: radial-gradient(circle, rgba(255,255,255,0.05) 1px, transparent 1px); background-size: 28px 28px; pointer-events: none; }
+
+  /* Nodes */
+  .wf-node { position: absolute; background: var(--bg2); border: 1.5px solid var(--border2); border-radius: 10px; min-width: 160px; cursor: move; user-select: none; transition: box-shadow 0.15s, border-color 0.15s; }
+  .wf-node:hover { border-color: var(--accent); box-shadow: 0 0 0 3px rgba(108,99,255,0.12); }
+  .wf-node.selected { border-color: var(--accent); box-shadow: 0 0 0 3px rgba(108,99,255,0.2); }
+  .node-header { display: flex; align-items: center; gap: 8px; padding: 10px 12px 8px; border-bottom: 1px solid var(--border); }
+  .node-icon { width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; }
+  .node-type-label { font-size: 9px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: var(--text3); flex: 1; }
+  .node-delete { width: 18px; height: 18px; border-radius: 4px; display: flex; align-items: center; justify-content: center; font-size: 12px; color: var(--text3); opacity: 0; transition: opacity 0.15s; }
+  .wf-node:hover .node-delete, .wf-node.selected .node-delete { opacity: 1; }
+  .node-delete:hover { color: var(--red); background: rgba(239,68,68,0.1); }
+  .node-body { padding: 8px 12px 10px; }
+  .node-title { font-size: 13px; font-weight: 500; color: var(--text); line-height: 1.3; }
+  .node-meta { font-size: 11px; color: var(--text3); margin-top: 3px; }
+  .node-badge { display: inline-flex; align-items: center; margin-top: 6px; padding: 2px 8px; border-radius: 100px; font-size: 10px; font-weight: 600; }
+
+  /* Connection handles */
+  .handle { position: absolute; width: 12px; height: 12px; border-radius: 50%; background: var(--bg3); border: 2px solid var(--border2); cursor: crosshair; transition: all 0.15s; z-index: 10; }
+  .handle:hover { background: var(--accent); border-color: var(--accent); transform: scale(1.3); }
+  .handle.output { right: -6px; top: 50%; transform: translateY(-50%); }
+  .handle.input { left: -6px; top: 50%; transform: translateY(-50%); }
+  .handle.output:hover { transform: translateY(-50%) scale(1.3); }
+  .handle.input:hover { transform: translateY(-50%) scale(1.3); }
+
+  /* Right panel */
+  .right-panel { width: 260px; min-width: 260px; background: var(--bg2); border-left: 1px solid var(--border); display: flex; flex-direction: column; overflow: hidden; }
+  .panel-header { padding: 14px 16px; border-bottom: 1px solid var(--border); font-size: 12px; font-weight: 600; color: var(--text2); letter-spacing: 0.05em; text-transform: uppercase; display: flex; align-items: center; justify-content: space-between; }
+  .panel-body { flex: 1; overflow-y: auto; padding: 16px; }
+
+  /* Form styles */
+  .form-group { margin-bottom: 14px; }
+  .form-label { display: block; font-size: 11px; font-weight: 600; color: var(--text2); letter-spacing: 0.05em; margin-bottom: 6px; text-transform: uppercase; }
+  .form-input { width: 100%; background: var(--bg3); border: 1px solid var(--border2); border-radius: var(--radius); color: var(--text); font-size: 13px; padding: 8px 10px; outline: none; transition: border-color 0.15s; }
+  .form-input:focus { border-color: var(--accent); }
+  .form-select { width: 100%; background: var(--bg3); border: 1px solid var(--border2); border-radius: var(--radius); color: var(--text); font-size: 13px; padding: 8px 10px; outline: none; appearance: none; }
+  .form-textarea { width: 100%; background: var(--bg3); border: 1px solid var(--border2); border-radius: var(--radius); color: var(--text); font-size: 13px; padding: 8px 10px; outline: none; resize: vertical; min-height: 72px; transition: border-color 0.15s; }
+  .form-textarea:focus { border-color: var(--accent); }
+  .form-toggle { display: flex; align-items: center; justify-content: space-between; padding: 8px 0; }
+  .toggle-track { width: 36px; height: 20px; border-radius: 10px; background: var(--border2); cursor: pointer; position: relative; transition: background 0.2s; }
+  .toggle-track.on { background: var(--accent); }
+  .toggle-thumb { position: absolute; top: 2px; left: 2px; width: 16px; height: 16px; border-radius: 50%; background: white; transition: left 0.2s; }
+  .toggle-track.on .toggle-thumb { left: 18px; }
+  .kv-row { display: flex; gap: 6px; margin-bottom: 6px; }
+  .kv-add { font-size: 11px; color: var(--accent2); cursor: pointer; margin-top: 4px; display: flex; align-items: center; gap: 4px; }
+
+  /* Sandbox panel */
+  .sandbox { border-top: 1px solid var(--border); }
+  .sandbox-header { padding: 12px 16px; font-size: 11px; font-weight: 600; color: var(--text2); text-transform: uppercase; letter-spacing: 0.05em; display: flex; align-items: center; justify-content: space-between; cursor: pointer; }
+  .sandbox-header:hover { background: rgba(255,255,255,0.02); }
+  .sandbox-body { padding: 12px 16px; max-height: 240px; overflow-y: auto; }
+  .log-step { display: flex; gap: 10px; padding: 8px 0; border-bottom: 1px solid var(--border); font-size: 12px; align-items: flex-start; }
+  .log-step:last-child { border-bottom: none; }
+  .log-index { width: 20px; height: 20px; border-radius: 50%; background: var(--accent); color: white; font-size: 10px; font-weight: 700; display: flex; align-items: center; justify-content: center; flex-shrink: 0; margin-top: 1px; }
+  .log-index.done { background: var(--green); }
+  .log-index.err { background: var(--red); }
+  .log-text { flex: 1; color: var(--text2); line-height: 1.5; }
+  .log-node { font-weight: 500; color: var(--text); }
+  .empty-state { text-align: center; padding: 40px 20px; color: var(--text3); font-size: 13px; }
+  .empty-icon { font-size: 28px; margin-bottom: 8px; }
+
+  .status-bar { height: 28px; background: var(--bg); border-top: 1px solid var(--border); display: flex; align-items: center; padding: 0 16px; gap: 16px; font-size: 11px; color: var(--text3); }
+  .status-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--green); display: inline-block; margin-right: 4px; }
+  .validation-chip { display: inline-flex; align-items: center; gap: 4px; padding: 2px 8px; border-radius: 100px; font-size: 10px; font-weight: 600; }
+
+  /* Modals */
+  .modal-overlay { position: fixed; inset: 0; background: rgba(0,0,0,0.6); display: flex; align-items: center; justify-content: center; z-index: 100; }
+  .modal { background: var(--bg2); border: 1px solid var(--border2); border-radius: var(--radius-lg); padding: 24px; width: 540px; max-height: 80vh; display: flex; flex-direction: column; }
+  .modal-title { font-size: 15px; font-weight: 600; margin-bottom: 16px; }
+  .modal-body { flex: 1; overflow-y: auto; }
+  .modal-footer { display: flex; gap: 8px; justify-content: flex-end; margin-top: 16px; padding-top: 16px; border-top: 1px solid var(--border); }
+  .json-block { background: var(--bg3); border-radius: var(--radius); padding: 12px; font-size: 11px; color: #a8ff78; font-family: monospace; overflow: auto; white-space: pre; max-height: 300px; }
+
+  .drop-hint { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; pointer-events: none; }
+  .drop-hint-inner { text-align: center; color: var(--text3); }
+  .drop-hint-icon { font-size: 32px; margin-bottom: 8px; }
+</style>
+</head>
+<body>
+<div id="app"></div>
+<script type="text/babel">
+const { useState, useRef, useCallback, useEffect, useReducer } = React;
+
+// ──────────── MOCK API LAYER ────────────
+const MockAPI = {
+  automations: [
+    { id: 'send_email', label: 'Send Email', params: ['to', 'subject', 'body'] },
+    { id: 'generate_doc', label: 'Generate Document', params: ['template', 'recipient'] },
+    { id: 'notify_slack', label: 'Notify Slack', params: ['channel', 'message'] },
+    { id: 'update_hris', label: 'Update HRIS Record', params: ['employee_id', 'field', 'value'] },
+    { id: 'schedule_meeting', label: 'Schedule Meeting', params: ['attendees', 'duration', 'subject'] },
+  ],
+  getAutomations: () => Promise.resolve([...MockAPI.automations]),
+  simulate: (workflow) => {
+    return new Promise((resolve) => {
+      setTimeout(() => {
+        const { nodes, edges } = workflow;
+        const errors = [];
+        const startNodes = nodes.filter(n => n.type === 'start');
+        const endNodes = nodes.filter(n => n.type === 'end');
+        if (startNodes.length === 0) errors.push({ type: 'error', text: 'No Start Node found. Add a Start Node.' });
+        if (endNodes.length === 0) errors.push({ type: 'warn', text: 'No End Node found. Workflow has no terminal state.' });
+        if (nodes.length < 2) errors.push({ type: 'error', text: 'Workflow needs at least 2 nodes.' });
+        const connectedNodeIds = new Set([...edges.map(e=>e.source),...edges.map(e=>e.target)]);
+        const isolated = nodes.filter(n => !connectedNodeIds.has(n.id) && nodes.length > 1);
+        if (isolated.length > 0) errors.push({ type: 'warn', text: `${isolated.length} node(s) have no connections.` });
+        if (errors.some(e => e.type === 'error')) { resolve({ success: false, errors, steps: [] }); return; }
+        const visited = new Set();
+        const steps = [];
+        const visit = (nodeId, depth=0) => {
+          if (visited.has(nodeId) || depth > 20) return;
+          visited.add(nodeId);
+          const node = nodes.find(n => n.id === nodeId);
+          if (!node) return;
+          steps.push({ nodeId, nodeType: node.type, title: node.data.title || node.data.startTitle || node.data.endMessage || node.type, status: 'done' });
+          const next = edges.filter(e => e.source === nodeId).map(e => e.target);
+          next.forEach(n => visit(n, depth + 1));
+        };
+        if (startNodes[0]) visit(startNodes[0].id);
+        resolve({ success: true, errors, steps });
+      }, 600);
+    });
+  }
+};
+
+// ──────────── NODE TYPE CONFIG ────────────
+const NODE_TYPES = {
+  start:     { label: 'Start',          color: '#3ecf8e', bg: 'rgba(62,207,142,0.12)',  border: 'rgba(62,207,142,0.4)'  },
+  task:      { label: 'Task',           color: '#3b9eff', bg: 'rgba(59,158,255,0.12)',  border: 'rgba(59,158,255,0.4)'  },
+  approval:  { label: 'Approval',       color: '#f59e0b', bg: 'rgba(245,158,11,0.12)', border: 'rgba(245,158,11,0.4)'  },
+  automated: { label: 'Automated Step', color: '#a855f7', bg: 'rgba(168,85,247,0.12)', border: 'rgba(168,85,247,0.4)'  },
+  end:       { label: 'End',            color: '#ef4444', bg: 'rgba(239,68,68,0.12)',   border: 'rgba(239,68,68,0.4)'   },
+};
+
+const DEFAULT_DATA = {
+  start:     { startTitle: 'Workflow Start', meta: [] },
+  task:      { title: 'New Task', description: '', assignee: '', dueDate: '', customFields: [] },
+  approval:  { title: 'Approval Required', approverRole: 'Manager', autoApproveThreshold: 0 },
+  automated: { title: 'Automated Action', actionId: '', actionParams: {} },
+  end:       { endMessage: 'Workflow Complete', summaryFlag: false },
+};
+
+let nodeCounter = 10;
+const genId = () => `node_${++nodeCounter}`;
+
+// ──────────── GRAPH REDUCER ────────────
+function graphReducer(state, action) {
+  switch (action.type) {
+    case 'ADD_NODE':
+      return { ...state, nodes: [...state.nodes, action.node] };
+    case 'MOVE_NODE':
+      return { ...state, nodes: state.nodes.map(n => n.id === action.id ? { ...n, x: action.x, y: action.y } : n) };
+    case 'UPDATE_NODE_DATA':
+      return { ...state, nodes: state.nodes.map(n => n.id === action.id ? { ...n, data: { ...n.data, ...action.data } } : n) };
+    case 'DELETE_NODE':
+      return { ...state, nodes: state.nodes.filter(n => n.id !== action.id), edges: state.edges.filter(e => e.source !== action.id && e.target !== action.id), selectedId: state.selectedId === action.id ? null : state.selectedId };
+    case 'ADD_EDGE':
+      if (state.edges.some(e => e.source === action.edge.source && e.target === action.edge.target)) return state;
+      if (action.edge.source === action.edge.target) return state;
+      return { ...state, edges: [...state.edges, action.edge] };
+    case 'DELETE_EDGE':
+      return { ...state, edges: state.edges.filter(e => e.id !== action.id) };
+    case 'SELECT_NODE':
+      return { ...state, selectedId: action.id };
+    case 'CLEAR_SELECT':
+      return { ...state, selectedId: null };
+    default: return state;
+  }
+}
+
+const INITIAL_GRAPH = {
+  nodes: [
+    { id: 'node_1', type: 'start',    x: 80,  y: 120, data: { startTitle: 'Employee Onboarding', meta: [{ k: 'dept', v: 'Engineering' }] } },
+    { id: 'node_2', type: 'task',     x: 320, y: 60,  data: { title: 'Collect Documents', description: 'Gather ID, tax forms', assignee: 'HR Team', dueDate: '2025-06-01', customFields: [] } },
+    { id: 'node_3', type: 'approval', x: 560, y: 60,  data: { title: 'Manager Approval', approverRole: 'Manager', autoApproveThreshold: 0 } },
+    { id: 'node_4', type: 'automated',x: 320, y: 220, data: { title: 'Send Welcome Email', actionId: 'send_email', actionParams: { to: 'new.employee@co.com', subject: 'Welcome to the team!' } } },
+    { id: 'node_5', type: 'end',      x: 580, y: 220, data: { endMessage: 'Onboarding Complete', summaryFlag: true } },
+  ],
+  edges: [
+    { id: 'e1', source: 'node_1', target: 'node_2' },
+    { id: 'e2', source: 'node_2', target: 'node_3' },
+    { id: 'e3', source: 'node_1', target: 'node_4' },
+    { id: 'e4', source: 'node_3', target: 'node_5' },
+    { id: 'e5', source: 'node_4', target: 'node_5' },
+  ],
+  selectedId: null,
+};
+
+// ──────────── NODE FORM PANEL ────────────
+function NodeForm({ node, dispatch, automations }) {
+  const { id, type, data } = node;
+  const cfg = NODE_TYPES[type];
+  const update = (d) => dispatch({ type: 'UPDATE_NODE_DATA', id, data: d });
+
+  const KVEditor = ({ fieldKey, label }) => {
+    const pairs = data[fieldKey] || [];
+    return (
+      <div>
+        {pairs.map((pair, i) => (
+          <div key={i} className="kv-row">
+            <input className="form-input" placeholder="key" value={pair.k} style={{flex:1}}
+              onChange={e => { const n=[...pairs]; n[i]={...n[i],k:e.target.value}; update({[fieldKey]:n}); }} />
+            <input className="form-input" placeholder="value" value={pair.v} style={{flex:1}}
+              onChange={e => { const n=[...pairs]; n[i]={...n[i],v:e.target.value}; update({[fieldKey]:n}); }} />
+            <button onClick={() => { const n=pairs.filter((_,idx)=>idx!==i); update({[fieldKey]:n}); }}
+              style={{color:'var(--red)',padding:'0 6px',fontSize:16}}>×</button>
+          </div>
+        ))}
+        <div className="kv-add" onClick={() => update({[fieldKey]:[...pairs,{k:'',v:''}]})}>+ Add {label}</div>
+      </div>
+    );
+  };
+
+  if (type === 'start') return (
+    <div>
+      <div className="form-group">
+        <label className="form-label">Start Title</label>
+        <input className="form-input" value={data.startTitle||''} onChange={e=>update({startTitle:e.target.value})} />
+      </div>
+      <div className="form-group">
+        <label className="form-label">Metadata</label>
+        <KVEditor fieldKey="meta" label="pair" />
+      </div>
+    </div>
+  );
+
+  if (type === 'task') return (
+    <div>
+      <div className="form-group">
+        <label className="form-label">Title *</label>
+        <input className="form-input" value={data.title||''} onChange={e=>update({title:e.target.value})} />
+      </div>
+      <div className="form-group">
+        <label className="form-label">Description</label>
+        <textarea className="form-textarea" value={data.description||''} onChange={e=>update({description:e.target.value})} />
+      </div>
+      <div className="form-group">
+        <label className="form-label">Assignee</label>
+        <input className="form-input" placeholder="e.g. HR Team" value={data.assignee||''} onChange={e=>update({assignee:e.target.value})} />
+      </div>
+      <div className="form-group">
+        <label className="form-label">Due Date</label>
+        <input className="form-input" type="date" value={data.dueDate||''} onChange={e=>update({dueDate:e.target.value})} />
+      </div>
+      <div className="form-group">
+        <label className="form-label">Custom Fields</label>
+        <KVEditor fieldKey="customFields" label="field" />
+      </div>
+    </div>
+  );
+
+  if (type === 'approval') return (
+    <div>
+      <div className="form-group">
+        <label className="form-label">Title</label>
+        <input className="form-input" value={data.title||''} onChange={e=>update({title:e.target.value})} />
+      </div>
+      <div className="form-group">
+        <label className="form-label">Approver Role</label>
+        <select className="form-select" value={data.approverRole||'Manager'} onChange={e=>update({approverRole:e.target.value})}>
+          {['Manager','HRBP','Director','VP','C-Suite'].map(r=><option key={r}>{r}</option>)}
+        </select>
+      </div>
+      <div className="form-group">
+        <label className="form-label">Auto-Approve Threshold (days)</label>
+        <input className="form-input" type="number" min="0" value={data.autoApproveThreshold||0} onChange={e=>update({autoApproveThreshold:+e.target.value})} />
+        <p style={{fontSize:10,color:'var(--text3)',marginTop:4}}>0 = always require manual approval</p>
+      </div>
+    </div>
+  );
+
+  if (type === 'automated') {
+    const selectedAction = automations.find(a => a.id === data.actionId);
+    return (
+      <div>
+        <div className="form-group">
+          <label className="form-label">Title</label>
+          <input className="form-input" value={data.title||''} onChange={e=>update({title:e.target.value})} />
+        </div>
+        <div className="form-group">
+          <label className="form-label">Action</label>
+          <select className="form-select" value={data.actionId||''} onChange={e=>update({actionId:e.target.value, actionParams:{}})}>
+            <option value="">-- select action --</option>
+            {automations.map(a=><option key={a.id} value={a.id}>{a.label}</option>)}
+          </select>
+        </div>
+        {selectedAction && selectedAction.params.map(param => (
+          <div key={param} className="form-group">
+            <label className="form-label">{param}</label>
+            <input className="form-input" value={data.actionParams?.[param]||''} onChange={e=>update({actionParams:{...data.actionParams,[param]:e.target.value}})} />
+          </div>
+        ))}
+      </div>
+    );
+  }
+
+  if (type === 'end') return (
+    <div>
+      <div className="form-group">
+        <label className="form-label">End Message</label>
+        <input className="form-input" value={data.endMessage||''} onChange={e=>update({endMessage:e.target.value})} />
+      </div>
+      <div className="form-group">
+        <label className="form-label">Summary Flag</label>
+        <div className="form-toggle">
+          <span style={{fontSize:12,color:'var(--text2)'}}>Generate summary on completion</span>
+          <div className={`toggle-track ${data.summaryFlag?'on':''}`} onClick={()=>update({summaryFlag:!data.summaryFlag})}>
+            <div className="toggle-thumb"></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+
+  return null;
+}
+
+// ──────────── CANVAS NODE RENDERING ────────────
+function WorkflowNode({ node, selected, onSelect, onDelete, onStartConnect, onEndConnect, dispatch }) {
+  const cfg = NODE_TYPES[node.type];
+  const dragStart = useRef(null);
+
+  const onMouseDown = (e) => {
+    if (e.target.closest('.handle') || e.target.closest('.node-delete')) return;
+    e.stopPropagation();
+    onSelect(node.id);
+    dragStart.current = { mx: e.clientX, my: e.clientY, nx: node.x, ny: node.y };
+    const onMove = (ev) => {
+      const dx = ev.clientX - dragStart.current.mx;
+      const dy = ev.clientY - dragStart.current.my;
+      dispatch({ type: 'MOVE_NODE', id: node.id, x: Math.max(0, dragStart.current.nx + dx), y: Math.max(0, dragStart.current.ny + dy) });
+    };
+    const onUp = () => { window.removeEventListener('mousemove', onMove); window.removeEventListener('mouseup', onUp); };
+    window.addEventListener('mousemove', onMove);
+    window.addEventListener('mouseup', onUp);
+  };
+
+  const displayText = node.data.startTitle || node.data.title || node.data.endMessage || cfg.label;
+  const metaText = node.type === 'task' ? (node.data.assignee || '') : node.type === 'approval' ? (node.data.approverRole || '') : node.type === 'automated' ? (node.data.actionId || '') : '';
+
+  return (
+    <div className={`wf-node ${selected ? 'selected' : ''}`}
+      style={{ left: node.x, top: node.y, borderColor: selected ? cfg.color : undefined, background: selected ? cfg.bg : undefined }}
+      onMouseDown={onMouseDown}>
+      <div className="node-header">
+        <div className="palette-dot" style={{ background: cfg.color }}></div>
+        <span className="node-type-label">{cfg.label}</span>
+        <button className="node-delete" onClick={e => { e.stopPropagation(); onDelete(node.id); }}>×</button>
+      </div>
+      <div className="node-body">
+        <div className="node-title">{displayText}</div>
+        {metaText && <div className="node-meta">{metaText}</div>}
+      </div>
+      <div className="handle input" onMouseUp={e => { e.stopPropagation(); onEndConnect(node.id); }}></div>
+      {node.type !== 'end' && (
+        <div className="handle output" onMouseDown={e => { e.stopPropagation(); onStartConnect(node.id, e); }}></div>
+      )}
+    </div>
+  );
+}
+
+// ──────────── SVG EDGES ────────────
+function EdgeLayer({ nodes, edges, onDeleteEdge }) {
+  const getNodeCenter = (id) => {
+    const n = nodes.find(x => x.id === id);
+    if (!n) return { x: 0, y: 0 };
+    return { x: n.x + 80, y: n.y + 40 };
+  };
+  return (
+    <svg className="canvas-svg" style={{ pointerEvents: 'none', zIndex: 1 }}>
+      <defs>
+        <marker id="arrowhead" markerWidth="8" markerHeight="6" refX="8" refY="3" orient="auto">
+          <polygon points="0 0, 8 3, 0 6" fill="rgba(108,99,255,0.7)" />
+        </marker>
+      </defs>
+      {edges.map(edge => {
+        const s = getNodeCenter(edge.source);
+        const t = getNodeCenter(edge.target);
+        const dx = t.x - s.x;
+        const cx1 = s.x + Math.abs(dx) * 0.5;
+        const cx2 = t.x - Math.abs(dx) * 0.5;
+        const d = `M ${s.x} ${s.y} C ${cx1} ${s.y}, ${cx2} ${t.y}, ${t.x} ${t.y}`;
+        return (
+          <g key={edge.id} style={{ pointerEvents: 'stroke', cursor: 'pointer' }} onClick={() => onDeleteEdge(edge.id)}>
+            <path d={d} fill="none" stroke="transparent" strokeWidth={10} />
+            <path d={d} fill="none" stroke="rgba(108,99,255,0.45)" strokeWidth={1.5} strokeDasharray="none" markerEnd="url(#arrowhead)" />
+          </g>
+        );
+      })}
+    </svg>
+  );
+}
+
+// ──────────── SANDBOX PANEL ────────────
+function SandboxPanel({ graph }) {
+  const [open, setOpen] = useState(true);
+  const [result, setResult] = useState(null);
+  const [loading, setLoading] = useState(false);
+
+  const run = async () => {
+    setLoading(true);
+    setResult(null);
+    const res = await MockAPI.simulate({ nodes: graph.nodes, edges: graph.edges });
+    setResult(res);
+    setLoading(false);
+  };
+
+  return (
+    <div className="sandbox">
+      <div className="sandbox-header" onClick={() => setOpen(o => !o)}>
+        <span>▶ Workflow Sandbox</span>
+        <button className="toolbar-btn primary" style={{ padding: '4px 10px', fontSize: 11 }} onClick={e => { e.stopPropagation(); run(); }}>
+          {loading ? '...' : 'Run'}
+        </button>
+      </div>
+      {open && (
+        <div className="sandbox-body">
+          {!result && !loading && (
+            <div style={{ fontSize: 12, color: 'var(--text3)', textAlign: 'center', padding: '16px 0' }}>
+              Click Run to simulate the workflow
+            </div>
+          )}
+          {loading && <div style={{ fontSize: 12, color: 'var(--text3)', textAlign: 'center', padding: '16px 0' }}>Simulating…</div>}
+          {result && (
+            <>
+              {result.errors.map((e, i) => (
+                <div key={i} className="log-step">
+                  <div className={`log-index ${e.type === 'error' ? 'err' : 'done'}`} style={{ background: e.type === 'error' ? 'var(--red)' : 'var(--amber)' }}>!</div>
+                  <div className="log-text">{e.text}</div>
+                </div>
+              ))}
+              {result.steps.map((s, i) => (
+                <div key={i} className="log-step">
+                  <div className={`log-index done`}>{i + 1}</div>
+                  <div className="log-text">
+                    <span style={{ fontSize: 9, textTransform: 'uppercase', color: 'var(--text3)', display: 'block', marginBottom: 2 }}>{s.nodeType}</span>
+                    <span className="log-node">{s.title}</span>
+                  </div>
+                </div>
+              ))}
+              {result.success && result.steps.length > 0 && (
+                <div style={{ fontSize: 11, color: 'var(--green)', marginTop: 8, textAlign: 'center' }}>✓ Simulation complete – {result.steps.length} steps</div>
+              )}
+            </>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
+// ──────────── JSON EXPORT MODAL ────────────
+function JsonModal({ graph, onClose }) {
+  const json = JSON.stringify({ nodes: graph.nodes, edges: graph.edges }, null, 2);
+  return (
+    <div className="modal-overlay" onClick={onClose}>
+      <div className="modal" onClick={e => e.stopPropagation()}>
+        <div className="modal-title">Export Workflow JSON</div>
+        <div className="modal-body">
+          <div className="json-block">{json}</div>
+        </div>
+        <div className="modal-footer">
+          <button className="toolbar-btn" onClick={() => navigator.clipboard?.writeText(json)}>Copy</button>
+          <button className="toolbar-btn primary" onClick={onClose}>Close</button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// ──────────── MAIN APP ────────────
+function App() {
+  const [graph, dispatch] = useReducer(
+  graphReducer,
+  INITIAL_GRAPH,
+  (initial) => {
+    const saved = localStorage.getItem("workflow");
+    return saved ? JSON.parse(saved) : initial;
+  }
+ );
+  const [automations, setAutomations] = useState([]);
+  const [connecting, setConnecting] = useState(null);
+  const [showJson, setShowJson] = useState(false);
+  const canvasRef = useRef(null);
+
+  useEffect(() => { MockAPI.getAutomations().then(setAutomations); }, []);
+  useEffect(() => {
+  localStorage.setItem("workflow", JSON.stringify(graph));
+  }, [graph]);
+  const onDrop = (e) => {
+    e.preventDefault();
+    const type = e.dataTransfer.getData('nodeType');
+    if (!type) return;
+    const rect = canvasRef.current.getBoundingClientRect();
+    const x = e.clientX - rect.left - 80;
+    const y = e.clientY - rect.top - 40;
+    dispatch({ type: 'ADD_NODE', node: { id: genId(), type, x: Math.max(0, x), y: Math.max(0, y), data: { ...DEFAULT_DATA[type] } } });
+  };
+
+  const onStartConnect = (nodeId, e) => {
+    e.stopPropagation();
+    setConnecting(nodeId);
+  };
+
+  const onEndConnect = (nodeId) => {
+    if (connecting && connecting !== nodeId) {
+      dispatch({ type: 'ADD_EDGE', edge: { id: `e_${Date.now()}`, source: connecting, target: nodeId } });
+    }
+    setConnecting(null);
+  };
+
+  const selectedNode = graph.nodes.find(n => n.id === graph.selectedId);
+
+  const validation = () => {
+    const issues = [];
+    if (!graph.nodes.some(n => n.type === 'start')) issues.push('No Start');
+    if (!graph.nodes.some(n => n.type === 'end')) issues.push('No End');
+    return issues;
+  };
+  const issues = validation();
+
+  return (
+    <div id="app">
+      {/* Sidebar */}
+      <div className="sidebar">
+        <div className="sidebar-header">
+          <div className="sidebar-logo">HR Flow</div>
+          <div className="sidebar-subtitle">Workflow Designer</div>
+        </div>
+        <div className="sidebar-section">Node Types</div>
+        <div className="node-palette">
+          {Object.entries(NODE_TYPES).map(([type, cfg]) => (
+            <div key={type} className="palette-item" draggable
+              onDragStart={e => e.dataTransfer.setData('nodeType', type)}>
+              <div className="palette-dot" style={{ background: cfg.color }}></div>
+              <div>
+                <div className="palette-label">{cfg.label}</div>
+              </div>
+            </div>
+          ))}
+        </div>
+        <div style={{padding:'8px 16px 16px',borderTop:'1px solid var(--border)',fontSize:11,color:'var(--text3)',lineHeight:1.6}}>
+          Drag a node type onto the canvas. Click a node to configure it. Drag from the right handle to connect nodes.
+        </div>
+      </div>
+
+      {/* Canvas */}
+      <div className="canvas-area">
+        <div className="toolbar">
+          <span className="toolbar-title">Untitled Workflow</span>
+          {issues.length > 0 && issues.map(i => (
+            <span key={i} className="validation-chip" style={{ background: 'rgba(239,68,68,0.1)', color: 'var(--red)' }}>⚠ {i}</span>
+          ))}
+          {issues.length === 0 && graph.nodes.length > 0 && (
+            <span className="validation-chip" style={{ background: 'rgba(62,207,142,0.1)', color: 'var(--green)' }}>✓ Valid</span>
+          )}
+          <button className="toolbar-btn" onClick={() => setShowJson(true)}>Export JSON</button>
+          <button className="toolbar-btn danger" onClick={() => dispatch({ type: 'CLEAR_SELECT' })}>Deselect</button>
+        </div>
+
+        <div className="canvas-wrapper" ref={canvasRef}
+          onDragOver={e => e.preventDefault()} onDrop={onDrop}
+          onClick={e => { if (e.target === canvasRef.current || e.target.classList.contains('canvas-wrapper') || e.target.classList.contains('canvas-grid')) { dispatch({ type: 'CLEAR_SELECT' }); setConnecting(null); } }}>
+
+          <div className="canvas-grid"></div>
+          <EdgeLayer nodes={graph.nodes} edges={graph.edges} onDeleteEdge={id => dispatch({ type: 'DELETE_EDGE', id })} />
+
+          {graph.nodes.length === 0 && (
+            <div className="drop-hint">
+              <div className="drop-hint-inner">
+                <div className="drop-hint-icon">⊕</div>
+                <div style={{ fontSize: 14, marginBottom: 4, color: 'var(--text2)' }}>Drop nodes here</div>
+                <div style={{ fontSize: 12 }}>Drag from the sidebar to begin</div>
+              </div>
+            </div>
+          )}
+
+          {graph.nodes.map(node => (
+            <WorkflowNode key={node.id} node={node} selected={graph.selectedId === node.id}
+              onSelect={id => dispatch({ type: 'SELECT_NODE', id })}
+              onDelete={id => dispatch({ type: 'DELETE_NODE', id })}
+              onStartConnect={onStartConnect}
+              onEndConnect={onEndConnect}
+              dispatch={dispatch} />
+          ))}
+
+          {connecting && (
+            <div style={{ position: 'absolute', top: 8, left: '50%', transform: 'translateX(-50%)', background: 'rgba(108,99,255,0.15)', border: '1px solid var(--accent)', borderRadius: 100, padding: '4px 14px', fontSize: 11, color: 'var(--accent2)', pointerEvents: 'none' }}>
+              Click an input handle to connect · Press Escape to cancel
+            </div>
+          )}
+        </div>
+
+        <div className="status-bar">
+          <span><span className="status-dot"></span>Ready</span>
+          <span>{graph.nodes.length} nodes</span>
+          <span>{graph.edges.length} connections</span>
+          {connecting && <span style={{ color: 'var(--accent2)' }}>Connecting from {connecting}…</span>}
+        </div>
+      </div>
+
+      {/* Right Panel */}
+      <div className="right-panel">
+        <div className="panel-header">
+          {selectedNode ? (
+            <>
+              <span style={{ color: NODE_TYPES[selectedNode.type].color }}>● </span>
+              Configure Node
+            </>
+          ) : 'Properties'}
+        </div>
+        <div className="panel-body">
+          {selectedNode ? (
+            <NodeForm node={selectedNode} dispatch={dispatch} automations={automations} />
+          ) : (
+            <div className="empty-state">
+              <div className="empty-icon">↖</div>
+              <div>Select a node to configure it</div>
+            </div>
+          )}
+        </div>
+        <SandboxPanel graph={graph} />
+      </div>
+
+      {showJson && <JsonModal graph={graph} onClose={() => setShowJson(false)} />}
+    </div>
+  );
+}
+
+ReactDOM.createRoot(document.getElementById('app')).render(<App />);
+</script>
+</body>
+</html>
